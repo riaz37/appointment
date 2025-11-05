@@ -1,0 +1,121 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model User {
+  id        String @id @default(cuid())
+  clerkId   String @unique
+  email     String @unique
+  firstName String?
+  lastName  String?
+  phone     String?
+  role      UserRole @default(CUSTOMER) // CUSTOMER or ADMIN
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // relationships
+  appointments Appointment[] // Appointments booked by this customer
+
+  @@map("users")
+}
+
+enum UserRole {
+  CUSTOMER // Customers who book appointments (free)
+  ADMIN    // Platform admin
+}
+
+model Provider {
+  id            String        @id @default(cuid())
+  clerkId       String        @unique // Clerk user ID for authentication
+  name          String
+  email         String        @unique
+  phone         String
+  businessName String?       // Name of their business/service
+  serviceType   String        // e.g., "Healthcare", "Consulting", "Beauty", "Fitness"
+  bio           String?
+  imageUrl      String
+  gender        Gender
+  isActive      Boolean       @default(true)
+  subscriptionTier SubscriptionTier @default(FREE)
+  subscriptionStatus String?  // "active", "cancelled", "past_due" (from Clerk)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // relationships
+  appointments Appointment[]
+  availability AvailabilitySlot[]
+
+  @@map("providers")
+}
+
+model AvailabilitySlot {
+  id          String   @id @default(cuid())
+  providerId  String
+  dayOfWeek   Int      // 0 = Sunday, 1 = Monday, etc.
+  startTime   String   // "09:00" in 24-hour format
+  endTime     String   // "17:00" in 24-hour format
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // relationships
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@map("availability_slots")
+}
+
+model Appointment {
+  id          String            @id @default(cuid())
+  date        DateTime
+  time        String // store time as string i.e. 14:30
+  duration    Int               @default(30) // duration in minutes
+  status      AppointmentStatus @default(CONFIRMED)
+  notes       String?
+  reason      String? // reason for appointment - teeth cleaning? emergency visit? etc.
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  // foreign keys
+  customerId String? // Optional - customer can book without account
+  customerEmail String // Always store email for notifications
+  customerName  String? // Customer name
+  customerPhone String? // Customer phone
+  providerId String
+
+  // relationships
+  customer User?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@map("appointments")
+}
+
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum SubscriptionTier {
+  FREE       // Limited features
+  BASIC      // $29/month - Basic booking management
+  PROFESSIONAL // $79/month - Advanced features + AI assistant
+  ENTERPRISE // Custom pricing - White-label, API access
+}
